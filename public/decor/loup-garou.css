@@ -1,0 +1,28 @@
+/* Habillage du Loup-Garou : ajouté par-dessus les styles existants */
+body::after{content:"";position:absolute;inset:0 0 auto;height:250px;z-index:0;pointer-events:none;
+  background:url(/decor/village-nuit.svg) 20% 100%/cover;
+  -webkit-mask:linear-gradient(#000 78%,transparent);mask:linear-gradient(#000 78%,transparent)}
+body.day::after{background-image:url(/decor/village-jour.svg)}
+body{position:relative}
+.masthead{min-height:215px;align-items:flex-start;border:0;padding:0;margin:0 0 -24px;align-content:flex-start}
+.masthead h1{font:600 clamp(36px,10vw,50px)/1 "Grenze Gotisch",Georgia,serif;text-shadow:0 2px 14px var(--bg)}
+.masthead .sub,.eyebrow,label.lbl,.etat,.phase-tag{font-family:var(--body);letter-spacing:.02em;text-transform:none;font-size:14px}
+.masthead .sub,.etat,.phase-tag{color:var(--fg)}
+h2{font:600 clamp(27px,7vw,32px)/1.05 "Grenze Gotisch",Georgia,serif}
+.panel{border-radius:16px;box-shadow:0 12px 30px rgba(0,0,0,.28);border-color:transparent}
+body.day .panel{box-shadow:0 10px 24px rgba(90,60,20,.16)}
+.btn{border-radius:10px;min-height:46px}
+.etroit .btn-row .btn{flex:1}
+input[type=text]{border-radius:10px}
+.hidden-card{border:0;padding:0;font-size:0;width:210px;height:294px;margin:8px auto 0;border-radius:14px;
+  background:url(/decor/dos-loup.svg) center/100% 100%;box-shadow:0 14px 30px rgba(0,0,0,.45)}
+.card-face{position:relative;max-width:250px;min-height:294px;margin:8px auto 0;display:flex;flex-direction:column;justify-content:center;
+  background:#f4ead2;color:#2a2233;border:2px solid #c8a24a;border-radius:14px;box-shadow:inset 0 0 0 7px #f4ead2,inset 0 0 0 8px #c8a24a,0 14px 30px rgba(0,0,0,.4)}
+.card-face .rn{font:600 36px/1 "Grenze Gotisch",Georgia,serif}
+.card-face .rd{color:#5b4f52;font-size:15px}
+.card-face .camp{font-family:var(--body);letter-spacing:.02em;text-transform:none;font-size:14px;color:#80591a}
+/* écrans larges : décor panoramique */
+@media(min-width:700px){
+  body::after{background-image:url(/decor/village-nuit-large.svg);background-position:60% 100%}
+  body.day::after{background-image:url(/decor/village-jour-large.svg)}
+}
