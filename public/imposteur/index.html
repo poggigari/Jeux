@@ -143,7 +143,10 @@ let S = {
   name: "",
   data: null,        // dernière charge utile reçue du serveur (SSE)
   error: null,
-  pendingCode: ""
+  pendingCode: "",
+  dejaPris: null,    // prénom déjà présent dans le salon : proposer de reprendre la place
+  etat: null,        // dernier état connu, gardé pour reconstituer le salon si le serveur redémarre
+  carte: null        // sa propre carte : { donne, role, perso }
 };
 let es = null;
 
@@ -159,7 +162,11 @@ async function api(path, method, body){
   });
   let json = {};
   try{ json = await res.json(); }catch(e){}
-  if(!res.ok) throw new Error(json.error || "Erreur serveur");
+  if(!res.ok){
+    const err = new Error(json.error || "Erreur serveur");
+    err.status = res.status; err.dejaPris = json.dejaPris;
+    throw err;
+  }
   return json;
 }
 
@@ -192,7 +199,7 @@ async function copyLink(url, btn){
   if(!ok){ const li=document.getElementById('linkInput'); if(li){li.focus(); li.select();} }
 }
 function saveSession(){
-  try{ localStorage.setItem('imposteur_session', JSON.stringify({code:S.code, pid:S.pid, name:S.name})); }catch(e){}
+  try{ localStorage.setItem('imposteur_session', JSON.stringify({code:S.code, pid:S.pid, name:S.name, etat:S.etat, carte:S.carte})); }catch(e){}
 }
 function clearSavedSession(){
   try{ localStorage.removeItem('imposteur_session'); }catch(e){}
@@ -232,7 +239,7 @@ function renderLanding(){
     S.error=null;
     try{
       const r = await api('/imposteur/api/session','POST',{hostName:name});
-      S.code=r.code; S.pid=r.playerId; S.name=name;
+      S.code=r.code; S.pid=r.playerId; S.name=name; S.etat=null; S.carte=null;
       saveSession();
       openStream();
     }catch(e){ S.error=e.message; render(); }
@@ -245,52 +252,136 @@ function renderJoinForm(){
     <h2 class="title">Rejoindre un salon</h2>
     <p class="desc">Demandez le code à 4 lettres à l'hôte.</p>
     ${S.error ? `<div class="error-box">${escapeHtml(S.error)}</div>` : ``}
+    ${S.dejaPris ? `
+    <div class="error-box">« ${escapeHtml(S.dejaPris)} » est déjà dans ce salon. Si c'est vous, reprenez votre place. Sinon, choisissez un autre prénom ci-dessous.</div>
+    <button class="btn dark" id="reprendreBtn" style="margin-bottom:18px">C'est moi, reprendre ma place</button>` : ``}
     <div class="field">
       <label class="flabel">Code du salon</label>
       <input type="text" id="codeInput" class="code-input" maxlength="4" value="${escapeHtml(S.pendingCode)}" placeholder="XXXX">
     </div>
     <div class="field">
       <label class="flabel">Votre prénom</label>
-      <input type="text" id="nameInput" maxlength="20" placeholder="Votre prénom">
+      <input type="text" id="nameInput" maxlength="20" value="${escapeHtml(S.name)}" placeholder="Votre prénom">
     </div>
     <button class="btn" id="joinConfirm">Rejoindre</button>
     <div class="hint" id="backLink" style="text-decoration:underline;cursor:pointer;">← retour</div>
   `;
-  document.getElementById('backLink').onclick = ()=>{ S.view="landing"; S.error=null; render(); };
-  document.getElementById('joinConfirm').onclick = async ()=>{
-    const code = document.getElementById('codeInput').value.trim().toUpperCase();
-    const name = document.getElementById('nameInput').value.trim();
+  const rejoindre = async (code, name, reprendre)=>{
+    S.pendingCode=code; S.name=name; S.error=null; S.dejaPris=null;
     if(code.length!==4){ S.error="Le code fait 4 lettres."; render(); return; }
     if(!name){ S.error="Entrez votre prénom."; render(); return; }
-    S.error=null;
     try{
-      const r = await api(`/imposteur/api/session/${code}/join`,'POST',{name});
-      S.code=code; S.pid=r.playerId; S.name=name;
+      const r = await api(`/imposteur/api/session/${code}/join`,'POST',{name, reprendre});
+      S.code=code; S.pid=r.playerId; S.name=r.name||name; S.etat=null; S.carte=null;
       saveSession();
       openStream();
-    }catch(e){ S.error=e.message; render(); }
+    }catch(e){
+      if(e.dejaPris) S.dejaPris=e.dejaPris; else S.error=e.message;
+      render();
+    }
   };
+  document.getElementById('backLink').onclick = ()=>{ S.view="landing"; S.error=null; S.dejaPris=null; render(); };
+  document.getElementById('joinConfirm').onclick = ()=> rejoindre(
+    document.getElementById('codeInput').value.trim().toUpperCase(),
+    document.getElementById('nameInput').value.trim(), false);
+  if(S.dejaPris){
+    const code=S.pendingCode, name=S.dejaPris;
+    document.getElementById('reprendreBtn').onclick = ()=> rejoindre(code, name, true);
+  }
 }
 
 /* ================= Flux SSE ================= */
+let essai = null, attente = 2000, cacheDepuis = 0;
+
 function openStream(){
-  if(es) es.close();
   S.view="app"; S.data=null; render();
-  es = new EventSource(`/imposteur/api/session/${S.code}/stream?playerId=${S.pid}`);
-  es.onmessage = (ev)=>{ S.data = JSON.parse(ev.data); render(); };
-  es.onopen = ()=> renderConnFooter();
-  es.onerror = ()=>{ renderConnFooter(); };
+  connecter();
 }
+
+function connecter(){
+  clearTimeout(essai);
+  if(es) es.close();
+  const flux = es = new EventSource(`/imposteur/api/session/${S.code}/stream?playerId=${S.pid}`);
+  flux.onmessage = (ev)=>{ if(flux===es) recevoir(JSON.parse(ev.data)); };
+  flux.onopen = ()=>{ attente = 2000; renderConnFooter(); };
+  /* coupure réseau : le navigateur réessaie seul. Refus du serveur : le flux est fermé pour de bon,
+     il faut redemander sa place. */
+  flux.onerror = ()=>{
+    if(flux!==es) return;
+    renderConnFooter();
+    if(flux.readyState===2) redemanderPlace();
+  };
+}
+
+function recevoir(d){
+  if(d.myRole) S.carte = {donne:d.donne, role:d.myRole, perso:d.myCharacter};
+  /* le salon a été reconstitué sans cette carte : le téléphone la rend */
+  else if(S.carte && d.donne && S.carte.donne===d.donne){
+    const manque = d.phase==="clue" || (d.phase==="result" && !d.roles[S.pid]);
+    if(d.phase==="clue"){ d.myRole = S.carte.role; d.myCharacter = S.carte.perso; }
+    if(manque) envoyerReprise().catch(()=>{});
+  }
+  S.data = d; S.etat = d;
+  saveSession();
+  render();
+}
+
+function envoyerReprise(){
+  return api(`/imposteur/api/session/${S.code}/reprendre`,'POST',{playerId:S.pid, etat:S.etat, carte:S.carte});
+}
+
+async function redemanderPlace(){
+  clearTimeout(essai);
+  const flux = es;
+  try{
+    await envoyerReprise();
+    if(flux===es) connecter();
+  }catch(e){
+    if(flux!==es) return;
+    if(e.status===404 || e.status===410){ quitterSalon(e.status===410, e.message); return; }
+    essai = setTimeout(redemanderPlace, attente);        // serveur en cours de réveil ou réseau absent
+    attente = Math.min(attente*2, 15000);
+  }
+}
+
+function quitterSalon(existe, message){
+  es.close(); es = null;
+  clearSavedSession();
+  S.pendingCode = existe ? S.code : "";
+  S.view = existe ? "join" : "landing";
+  S.data = S.etat = S.carte = S.code = S.pid = null;
+  S.error = message;
+  render();
+}
+
+/* Téléphone rouvert : l'ancien flux peut sembler ouvert alors qu'il est mort, on le remplace. */
+function reveil(){
+  if(S.view!=="app" || document.hidden) return;
+  attente = 2000;
+  connecter();
+  renderConnFooter();
+}
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden){ cacheDepuis = Date.now(); return; }
+  if(Date.now()-cacheDepuis > 3000 || !es || es.readyState!==1) reveil();
+});
+window.addEventListener('pageshow', (ev)=>{ if(ev.persisted) reveil(); });
+window.addEventListener('online', reveil);
+
+/* Sans requête, l'hébergeur endort le serveur et les salons en mémoire sont perdus. */
+setInterval(()=>{ if(S.view==="app") fetch('/api/ping').catch(()=>{}); }, 4*60*1000);
 
 async function tryResume(){
   let saved = null;
   try{ saved = JSON.parse(localStorage.getItem('imposteur_session')||'null'); }catch(e){}
   const hash = location.hash.replace(/^#/, '');
-  if(hash.startsWith('j=')){ S.pendingCode = hash.slice(2).toUpperCase(); S.view="join"; return; }
-  if(saved && saved.code && saved.pid){
+  const lien = hash.startsWith('j=') ? hash.slice(2).toUpperCase() : "";
+  /* le lien d'invitation reste dans l'adresse : s'il mène au salon déjà rejoint, on y reprend sa place */
+  if(saved && saved.code && saved.pid && (!lien || lien===saved.code)){
     S.code=saved.code; S.pid=saved.pid; S.name=saved.name||"";
+    S.etat=saved.etat||null; S.carte=saved.carte||null;
     openStream();
-  }
+  } else if(lien){ S.pendingCode = lien; S.view="join"; }
 }
 
 /* ================= Application ================= */
@@ -408,7 +499,7 @@ function renderInGame(d){
     const rows = d.order.map(p=>{
       const role = d.roles[p.id];
       const isU = role==='B', isZ = role==='blank';
-      const char = isU ? d.charB : isZ ? "— vide —" : d.charA;
+      const char = !role ? "en attente de son téléphone" : isU ? d.charB : isZ ? "— vide —" : d.charA;
       const tag = isU ? '<span class="imp-tag">UNDERCOVER</span>' : isZ ? '<span class="imp-tag zgeg">ZGEG</span>' : '';
       return `<div class="reveal-row ${isU||isZ?'imp':''}"><span class="reveal-row-name">${escapeHtml(p.name)} ${tag}</span><span class="reveal-row-char">${escapeHtml(char)}</span></div>`;
     }).join("");
