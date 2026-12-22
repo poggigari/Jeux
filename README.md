@@ -22,6 +22,7 @@ Aucune dépendance : uniquement les modules natifs de Node.
 └── public/
     ├── index.html          ← page d'accueil
     ├── style.css           ← styles du Loup-Garou (doit rester à la racine de public)
+    ├── decor/              ← illustrations, et habillage du Loup-Garou
     ├── loup-garou/
     │   ├── index.html      ← page « rejoindre »
     │   ├── mj.html         ← console du meneur
