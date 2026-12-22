@@ -191,11 +191,12 @@ var ROLES = {
   chevalier:   {nom:"Chevalier à l'épée rouillée", camp:"Village", ext:1, desc:"S'il est dévoré, le premier loup à sa gauche meurt la nuit suivante."},
   renard:      {nom:"Renard",           camp:"Village", ext:1, desc:"Chaque nuit, il flaire un joueur et ses deux voisins. Si aucun n'est loup, il perd son flair."},
   berger:      {nom:"Berger",           camp:"Village", ext:1, desc:"Trois moutons : chaque nuit il en envoie un chez un joueur. Le mouton est dévoré s'il tombe sur un loup."},
+  courtisane:  {nom:"Courtisane",       camp:"Village", ext:1, desc:"Chaque nuit, elle rend visite à un joueur — jamais le même deux nuits de suite. Absente de chez elle, elle échappe aux loups ; mais elle meurt si elle visite un loup, un tueur solitaire ou la victime de la nuit."},
   chien_loup:  {nom:"Chien-Loup",       camp:"Village ou Loups", ext:1, desc:"La première nuit, il choisit son camp : rester villageois ou rejoindre les loups."},
   loup_blanc:  {nom:"Loup Blanc",       camp:"Solitaire", ext:1, desc:"Il se réveille avec les loups, puis une nuit sur deux pour en dévorer un. Il doit rester seul survivant."}
 };
 var BASE_SPE = ["voyante","sorciere","chasseur","cupidon","petite_fille","voleur"];
-var EXT = ["salvateur","corbeau","ancien","bouc","idiot","montreur","chevalier","renard","berger","chien_loup","loup_blanc"];
+var EXT = ["salvateur","corbeau","ancien","bouc","idiot","montreur","chevalier","renard","berger","courtisane","chien_loup","loup_blanc"];
 var rn = function(r){ return ROLES[r] ? ROLES[r].nom : "?"; };
 
 /* =========================================================
@@ -212,11 +213,11 @@ function nouvelEtat(){
     dealIdx:0, dealShown:false,
     tour:0, steps:[], si:0,
     potions:{soin:true, poison:true},
-    protege:null, protegePrec:null,
+    protege:null, protegePrec:null, visitePrec:null,
     corbeauCible:null, condamne:null,
     ancienVie:true, pouvoirsPerdus:false,
     renardActif:true, moutons:3, idiotRevele:false,
-    nuit:{victime:null, soignee:false, poison:null, ff:false, blanc:null, ancienSauve:false, protegee:false},
+    nuit:{victime:null, soignee:false, poison:null, ff:false, blanc:null, ancienSauve:false, protegee:false, visite:null, absente:false},
     file:[], morts:[], overlay:null,
     tmp:{sel:[], soin:false},
     journal:[], vainqueur:null, finIgnoree:null, voirRoles:true
@@ -338,6 +339,7 @@ function analyse(){
     if(vil.some(function(p){return p.role==="chasseur";}) && loups.length===1) out.contres.push("le Chasseur peut abattre le dernier loup en mourant");
     if(vil.some(function(p){return p.role==="chevalier";}) && loups.length===1) out.contres.push("le Chevalier condamne le dernier loup s'il est dévoré");
     if(vil.some(function(p){return p.role==="salvateur";})) out.contres.push("le Salvateur peut encore bloquer des dévorations");
+    if(vil.length>1 && vil.some(function(p){return p.role==="courtisane";})) out.contres.push("la Courtisane peut encore échapper à une dévoration");
     if(vil.some(function(p){return p.role==="corbeau";})) out.contres.push("le Corbeau ajoute 2 voix et peut renverser un vote");
     if(vil.some(function(p){return p.role==="ancien";}) && S.ancienVie) out.contres.push("l'Ancien encaisse encore une attaque");
   }
@@ -351,7 +353,7 @@ function analyse(){
 function listeSteps(tour){
   var l = ["nuit"];
   if(tour===0) l = l.concat(["voleur","chien_loup","cupidon","amoureux"]);
-  l = l.concat(["salvateur","voyante","renard","berger","loups","loup_blanc","sorciere","corbeau","aube"]);
+  l = l.concat(["salvateur","voyante","renard","berger","courtisane","loups","loup_blanc","sorciere","corbeau","aube"]);
   if(S.config.capitaine) l.push("election");
   l.push("vote");
   return l;
@@ -367,6 +369,7 @@ function condition(s){
     case "voyante":   return roleVivant("voyante") && pouvoirVillage();
     case "renard":    return roleVivant("renard") && S.renardActif && pouvoirVillage();
     case "berger":    return roleVivant("berger") && S.moutons>0 && pouvoirVillage();
+    case "courtisane":return roleVivant("courtisane") && pouvoirVillage();
     case "loups":     return viv().some(function(p){return p.role==="loup";}) || roleVivant("loup_blanc");
     case "loup_blanc":return roleVivant("loup_blanc") && S.tour%2===1;
     case "sorciere":  return roleVivant("sorciere") && (S.potions.soin||S.potions.poison) && pouvoirVillage();
@@ -384,8 +387,9 @@ function avancer(){
 }
 function nouveauTour(){
   S.tour++;
+  S.visitePrec = S.nuit.visite || null;   /* la Courtisane ne retourne pas chez le même joueur deux nuits de suite */
   S.steps = listeSteps(S.tour);
-  S.nuit = {victime:null, soignee:false, poison:null, ff:false, blanc:null, ancienSauve:false, protegee:false};
+  S.nuit = {victime:null, soignee:false, poison:null, ff:false, blanc:null, ancienSauve:false, protegee:false, visite:null, absente:false};
   S.corbeauCible = null;
   S.protegePrec = S.protege;   /* mémoire de la nuit précédente : interdiction de protéger deux fois de suite */
   S.protege = null;            /* la protection tombe : sans Salvateur vivant, plus personne n'est protégé */
@@ -393,7 +397,7 @@ function nouveauTour(){
   avancer();
 }
 var step = function(){ return S.steps[S.si]; };
-var NUIT = ["nuit","voleur","chien_loup","cupidon","amoureux","salvateur","voyante","renard","berger","loups","loup_blanc","sorciere","corbeau"];
+var NUIT = ["nuit","voleur","chien_loup","cupidon","amoureux","salvateur","voyante","renard","berger","courtisane","loups","loup_blanc","sorciere","corbeau"];
 var estNuit = function(){ return NUIT.indexOf(step())>=0; };
 var nuitLabel = function(){ return S.tour===0 ? "Première nuit" : "Nuit "+(S.tour+1); };
 var jourLabel = function(){ return "Jour "+(S.tour+1); };
@@ -661,6 +665,21 @@ function vStep(){
       '<div class="btn-row"><button class="btn" data-act="bergerOk" '+(sel.length===1?"":"disabled")+'>Envoyer le mouton</button></div></div>';
   }
 
+  if(s==="courtisane"){
+    var ct = S.joueurs.find(function(p){return p.alive && p.role==="courtisane";});
+    var hotes = viv().filter(function(p){return p.id!==ct.id;});
+    var prec = S.visitePrec && P(S.visitePrec).alive ? P(S.visitePrec) : null;
+    var possible = hotes.some(function(p){return !prec || p.id!==prec.id;});
+    return '<div class="panel">'+titre(nuitLabel(),"La Courtisane")+
+      dire("La Courtisane se réveille et désigne le joueur à qui elle rend visite cette nuit.","À dire à voix haute")+
+      '<p class="muted small">Désigne le joueur pointé par '+esc(ct.nom)+'. '+
+      (prec?'Visité la nuit dernière : <strong>'+esc(prec.nom)+'</strong> — interdit ce tour-ci.':'Elle ne peut pas rester chez elle.')+'</p>'+
+      picker(hotes, {bloque:prec?[prec.id]:[]})+
+      '<div class="btn-row">'+(possible
+        ? '<button class="btn" data-act="courtisaneOk" '+(sel.length===1?"":"disabled")+'>Elle part en visite</button>'
+        : '<button class="btn" data-act="next">Aucune visite possible</button>')+'</div></div>';
+  }
+
   if(s==="loups"){
     var pf = S.joueurs.find(function(p){return p.alive && p.role==="petite_fille";});
     var meute = loupsViv();
@@ -695,6 +714,7 @@ function vStep(){
       (vict && vict.id===so.id?' <span class="muted small">(c\'est elle-même)</span>':'')+'</p>'+
       '<p class="small muted">Une seule potion par nuit : guérir ou empoisonner, pas les deux.</p>';
     if(vict && S.protege===vict.id) h += '<p class="small muted">Le Salvateur la protège déjà : la potion de guérison serait gaspillée.</p>';
+    if(vict && vict.role==="courtisane" && S.nuit.visite) h += '<p class="small muted">La Courtisane est absente de chez elle : l\'attaque échoue déjà, la potion de guérison serait gaspillée.</p>';
     if(S.potions.soin){
       h += '<div class="checkline"><input type="checkbox" id="soin" '+(soinCoche?"checked":"")+' '+
         (vict && !poisonChoisi ?"":"disabled")+' data-act="soin">'+
@@ -765,8 +785,9 @@ function vOverlay(){
       h += '</ul><p class="muted small">Ces joueurs révèlent leur carte et ne communiquent plus, d\'aucune manière.</p>';
     } else h += '<div class="nobody">Personne n\'est mort cette nuit.</div>';
     if(S.nuit.protegee) h += flash("Salvateur","La dévoration a été bloquée : le protégé s'en sort sans une égratignure.");
+    if(S.nuit.absente && step()==="aube") h += flash("Courtisane","Les loups ont trouvé porte close : elle n'était pas chez elle, leur attaque échoue.");
     if(S.nuit.ancienSauve) h += flash("Ancien","Il encaisse sa première attaque et survit. Il n'a plus de vie en réserve.");
-    if(S.pouvoirsPerdus) h += flash("Pouvoirs perdus","L'Ancien est mort de la main du village : Voyante, Sorcière, Salvateur, Chasseur, Renard, Berger et Corbeau n'ont plus aucun pouvoir.",1);
+    if(S.pouvoirsPerdus) h += flash("Pouvoirs perdus","L'Ancien est mort de la main du village : Voyante, Sorcière, Salvateur, Chasseur, Renard, Berger, Courtisane et Corbeau n'ont plus aucun pouvoir.",1);
     var mo = S.joueurs.find(function(p){return p.alive && p.role==="montreur";});
     if(mo && step()!=="vote"){
       var vs = voisinsVivants(mo.id);
@@ -855,6 +876,7 @@ function vAside(){
   if(enJeu("salvateur")) kv += '<div class="kv"><span>Protégé cette nuit</span><b>'+(S.protege?esc(P(S.protege).nom):"—")+'</b></div>';
   if(enJeu("ancien")) kv += '<div class="kv"><span>Vie de l\'Ancien</span><b>'+(S.ancienVie?"intacte":"consommée")+'</b></div>';
   if(enJeu("berger")) kv += '<div class="kv"><span>Moutons</span><b>'+S.moutons+'</b></div>';
+  if(enJeu("courtisane")) kv += '<div class="kv"><span>Visite de la Courtisane</span><b>'+(S.nuit.visite?esc(P(S.nuit.visite).nom):"—")+'</b></div>';
   if(enJeu("renard")) kv += '<div class="kv"><span>Flair du Renard</span><b>'+(S.renardActif?"actif":"perdu")+'</b></div>';
   if(enJeu("corbeau")) kv += '<div class="kv"><span>Plume du Corbeau</span><b>'+(S.corbeauCible&&P(S.corbeauCible).alive?esc(P(S.corbeauCible).nom):"—")+'</b></div>';
   if(S.condamne) kv += '<div class="kv"><span>Condamné par la rouille</span><b>'+esc(P(S.condamne).nom)+'</b></div>';
@@ -942,7 +964,7 @@ function distribuer(){
   });
   S.centre = paquet.slice(c.nb);
   S.potions = {soin:true, poison:true};
-  S.protege = null; S.protegePrec = null; S.corbeauCible = null; S.condamne = null;
+  S.protege = null; S.protegePrec = null; S.visitePrec = null; S.corbeauCible = null; S.condamne = null;
   S.ancienVie = true; S.pouvoirsPerdus = false; S.renardActif = true; S.moutons = 3; S.idiotRevele = false;
   S.journal = []; S.morts = []; S.file = []; S.overlay = null; S.vainqueur = null; S.finIgnoree = null; S.finAnticipee = false;
   S.dealIdx = 0; S.dealShown = false;
@@ -1048,6 +1070,11 @@ document.addEventListener("click", function(e){
     noter("Le Berger envoie un mouton chez "+cible.nom+" : "+(estL?"mouton dévoré":"mouton indemne")+".");
     break;
   }
+  case "courtisaneOk":
+    S.nuit.visite = sel[0];
+    noter("La Courtisane rend visite à "+P(sel[0]).nom+".");
+    avancer(); return;
+
   case "loupsOk":
     if(sel[0]==="__none"){ S.nuit.victime = null; noter("Les loups ne s'accordent sur personne."); }
     else if(S.tmp.ff){
@@ -1079,14 +1106,23 @@ document.addEventListener("click", function(e){
 
   case "aubeOk": {
     S.morts = [];
+    /* relevé avant toute mort : la visite a eu lieu, quoi qu'il arrive ensuite à l'aube */
+    var court = S.nuit.visite ? S.joueurs.find(function(p){return p.alive && p.role==="courtisane";}) : null;
+    var hote = court ? P(S.nuit.visite) : null, devoree = false;
     if(S.condamne){ tuer(S.condamne, "rongé par la rouille de l'épée du Chevalier"); S.condamne = null; }
     var vic = S.nuit.victime;
     if(vic){
       var pv = P(vic);
-      if(S.nuit.soignee) noter("La potion de guérison annule la dévoration de "+pv.nom+".");
+      if(court && vic===court.id){ S.nuit.absente = true; noter("Les loups attaquent la Courtisane, absente de chez elle : l'attaque échoue."); }
+      else if(S.nuit.soignee) noter("La potion de guérison annule la dévoration de "+pv.nom+".");
       else if(S.protege===vic){ S.nuit.protegee = true; noter("Le Salvateur a bloqué la dévoration de "+pv.nom+"."); }
       else if(pv.role==="ancien" && S.ancienVie){ S.ancienVie = false; S.nuit.ancienSauve = true; noter("L'Ancien survit à la première attaque des loups."); }
-      else tuer(vic, "dévoré par les Loups-Garous");
+      else { devoree = true; tuer(vic, "dévoré par les Loups-Garous"); }
+    }
+    if(hote){
+      if(hote.role==="loup_blanc") tuer(court.id, "en visite chez le Loup Blanc");
+      else if(estLoup(hote)) tuer(court.id, "en visite chez un Loup-Garou");
+      else if(devoree && hote.id===vic) tuer(court.id, "en visite chez la victime des loups");
     }
     if(S.nuit.blanc) tuer(S.nuit.blanc, "dévoré par le Loup Blanc");
     if(S.nuit.poison) tuer(S.nuit.poison, "empoisonné par la Sorcière");
@@ -1234,6 +1270,10 @@ function etatPrive(){
     if(p.role==="sorciere") d.notes = "Potions restantes : "+(S.potions.soin?"guérison":"—")+" · "+(S.potions.poison?"poison":"—")+
       " (une seule par nuit)";
     if(p.role==="berger") d.notes = "Moutons restants : "+S.moutons;
+    if(p.role==="courtisane"){
+      var derniere = S.nuit.visite || S.visitePrec;
+      if(derniere) d.notes = "Dernière visite : "+P(derniere).nom+". Tu ne peux pas y retourner la nuit suivante.";
+    }
     if(p.role==="renard") d.notes = S.renardActif ? "Ton flair est intact." : "Tu as perdu ton flair.";
     if(p.role==="idiot" && S.idiotRevele) d.notes = "Tu es révélé : tu vis, mais tu ne votes plus.";
     if(p.role==="voyante" && p.alive && S.ecran==="jeu" && step()==="voyante" && !S.overlay){
@@ -1296,7 +1336,11 @@ function amorcer(){
   try{ etat = JSON.parse(localStorage.getItem("lg_mj_etat") || "null"); }catch(e){}
   if(sauv && sauv.code){
     api("/api/reprendre", {code:sauv.code, mjToken:sauv.token}).then(function(r){
-      if(etat && etat.code === sauv.code && etat.S && etat.S.joueurs){ S = etat.S; PLACES = etat.places || []; }
+      if(etat && etat.code === sauv.code && etat.S && etat.S.joueurs){
+        S = etat.S; PLACES = etat.places || [];
+        /* partie enregistrée avant l'ajout d'un rôle : sans ce 0, le total des cartes devient NaN */
+        Object.keys(ROLES).forEach(function(k){ if(!S.config.roles[k]) S.config.roles[k] = 0; });
+      }
       if(r && r.ok){
         NET.code = sauv.code; NET.mjToken = sauv.token;
         brancher();
