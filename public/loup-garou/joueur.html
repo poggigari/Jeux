@@ -32,6 +32,7 @@ function brancher(){
   source = new EventSource("/sse?code=" + encodeURIComponent(moi.code) + "&token=" + encodeURIComponent(moi.token) + "&role=joueur");
   source.onmessage = function(ev){
     var d = JSON.parse(ev.data);
+    if(d.type === "retire"){ retirer(); return; }
     if(d.type === "inconnu"){ reinscrire(); return; }
     perdu = false;
     ETAT = d;
@@ -49,13 +50,35 @@ function reinscrire(){
   fetch("/api/reprendre-joueur", {method:"POST", headers:{"Content-Type":"application/json"},
     body: JSON.stringify({code:moi.code, token:moi.token, id:moi.id, nom:moi.nom})})
   .then(function(r){ return r.json(); })
-  .then(function(r){ if(r.ok) brancher(); else { majEtat("session close", false); } })
+  .then(function(r){ if(r.ok) brancher(); else if(r.retire) retirer(); else { majEtat("session close", false); } })
   .catch(function(){ majEtat("hors ligne", false); });
+}
+/* le meneur a retiré ce joueur : on n'insiste pas, il peut revenir en se réinscrivant */
+function retirer(){
+  if(source) source.close();
+  perdu = false;
+  try{ localStorage.removeItem("lg_joueur"); }catch(e){}
+  document.body.className = "night";
+  document.getElementById("sousTitre").textContent = "Thiercelieux";
+  majEtat("hors partie", false);
+  app.innerHTML = '<div class="panel"><h2>Tu ne fais plus partie du village</h2>' +
+    '<p class="muted" style="margin-top:12px">Le meneur t\'a retiré de la partie.</p>' +
+    '<p class="note"><a href="/loup-garou/?c=' + encodeURIComponent(moi.code) + '">Rejoindre à nouveau</a></p></div>';
 }
 brancher();
 setInterval(function(){ if(perdu) reinscrire(); }, 5000);
 
 /* ---------- rendu ---------- */
+/* le fondu ne joue que sur les panneaux dont le contenu a changé */
+var panneaux = [];
+function afficher(h){
+  app.innerHTML = h;
+  var vus = Array.prototype.map.call(app.children, function(el){ return el.outerHTML; });
+  Array.prototype.forEach.call(app.children, function(el, i){
+    if(panneaux.indexOf(vus[i]) >= 0) el.classList.remove("fade");
+  });
+  panneaux = vus;
+}
 function rendre(){
   var p = (ETAT && ETAT.public) || {}, pr = ETAT && ETAT.prive;
   document.body.className = (p.phase === "jour" || p.ecran === "fin") ? "day" : "night";
@@ -69,7 +92,7 @@ function rendre(){
       '<h2>Tu es dans le village</h2>' +
       '<p class="muted" style="margin-top:12px">Le meneur distribue les cartes dans un instant. Garde ton écran pour toi.</p>' +
       '<p class="note">Partie <strong>' + esc(moi.code) + '</strong> · <a href="#" id="quitter">changer de prénom</a></p></div>';
-    app.innerHTML = h;
+    afficher(h);
     brancherQuitter();
     return;
   }
@@ -132,7 +155,7 @@ function rendre(){
       '<div class="grand">' + esc(p.vainqueur) + '</div>' +
       '<p class="note" style="text-align:left"><a href="#" id="quitter">Quitter la partie</a></p></div>';
 
-  app.innerHTML = h;
+  afficher(h);
   brancherQuitter();
 }
 function brancherQuitter(){

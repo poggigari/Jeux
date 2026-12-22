@@ -152,6 +152,7 @@ details summary:hover{color:var(--accent)}
 .codebig{font-family:var(--mono);font-size:clamp(34px,7vw,46px);letter-spacing:.24em;color:var(--accent);line-height:1.2}
 .qr img{display:block;border-radius:6px}
 .fade{animation:fade .35s ease}
+.sans-fondu .fade{animation:none}
 @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.fade{animation:none}*{transition:none!important}}
 </style>
@@ -457,6 +458,7 @@ function vLobby(){
   return h+'</div>';
 }
 function vSetup(){
+  syncPlaces();                       /* avant le décompte, sinon le dernier arrivé n'est pas compté */
   S.config.nb = PLACES.length;
   var c = S.config, t = totalCartes(), ok = (t===c.nb && c.nb>0);
   return '<div class="cols fade"><div>'+
@@ -934,6 +936,7 @@ function vFin(){
 /* =========================================================
    RENDU
    ========================================================= */
+var vueAffichee = null;
 function rendre(){
   var jour = S.ecran==="jeu" && !estNuit() && !(S.overlay && S.overlay.type==="certain" && estNuit());
   document.body.className = jour ? "day" : "night";
@@ -945,11 +948,20 @@ function rendre(){
   if(nt) nt.innerHTML = '<span class="dot" style="background:'+(NET.statut==="ok"?"var(--sage)":"var(--blood)")+'"></span>'+
     (NET.code ? "Session "+NET.code+" · "+NET.joueurs.filter(function(j){return j.connecte;}).length+" connectés" : "hors ligne");
   pousser();
-  var app = document.getElementById("app");
-  if(S.ecran==="setup") app.innerHTML = vSetup();
-  else if(S.ecran==="deal") app.innerHTML = vDeal();
-  else if(S.ecran==="jeu") app.innerHTML = vJeu();
-  else app.innerHTML = vFin();
+  var app = document.getElementById("app"), h;
+  if(S.ecran==="setup") h = vSetup();
+  else if(S.ecran==="deal") h = vDeal();
+  else if(S.ecran==="jeu") h = vJeu();
+  else h = vFin();
+  /* le fondu ne joue qu'en changeant d'écran, pas à chaque action sur le même écran */
+  var vue = [S.ecran, S.tour, S.si, S.dealIdx, S.overlay ? S.overlay.type+(S.overlay.id||"") : ""].join("|");
+  app.classList.toggle("sans-fondu", vue === vueAffichee);
+  vueAffichee = vue;
+  /* le QR code déjà chargé est réutilisé, pour ne pas clignoter */
+  var ancien = app.querySelector(".qr img");
+  app.innerHTML = h;
+  var nouveau = app.querySelector(".qr img");
+  if(ancien && nouveau && ancien.src === nouveau.src) nouveau.replaceWith(ancien);
 }
 
 /* =========================================================
@@ -1202,6 +1214,7 @@ document.addEventListener("click", function(e){
   case "vire": {
     var sg = PLACES.find(function(x){return x.id===v;});
     PLACES = PLACES.filter(function(x){return x.id!==v;});
+    NET.joueurs = NET.joueurs.filter(function(x){return x.id!==v;});
     if(sg && sg.enligne) api("/api/retirer", {code:NET.code, mjToken:NET.mjToken, id:v});
     break;
   }
