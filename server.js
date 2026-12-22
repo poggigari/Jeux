@@ -628,8 +628,8 @@ function impNewSession(hostName) {
     numUndercover: 1, numZgeg: 0,
     category: "divers", customA: "", customB: "",
     charA: "", charB: "", roles: {}, order: [],
-    clueRound: 1, usedPairs: {},
-    createdAt: Date.now()
+    clueRound: 1, usedPairs: {}, donne: "",
+    createdAt: Date.now(), maj: Date.now()
   };
   impSessions.set(code, session);
   impClients.set(code, new Set());
@@ -676,7 +676,8 @@ function impPayloadFor(session, playerId) {
     code: session.code, phase: session.phase, players, isHost, hostId: session.hostId,
     numUndercover: session.numUndercover, numZgeg: session.numZgeg, category: session.category,
     categories: Object.fromEntries(Object.entries(CATEGORIES).map(([k, v]) => [k, { label: v.label, count: v.pairs.length }])),
-    clueRound: session.clueRound
+    clueRound: session.clueRound,
+    maj: session.maj, donne: session.donne      // servent à reconstituer le salon après un redémarrage
   };
   if (session.phase === "clue") {
     base.order = session.order.map(id => ({ id, name: session.players.get(id)?.name || "?" }));
@@ -703,6 +704,56 @@ function impBroadcast(code) {
 
 function impSend(res, status, obj){ json(res, obj, status); }
 
+/* ================= Reprise de place ================= */
+/* « Léa », « lea » et « LÉA  » désignent la même personne */
+function impNomCle(nom) {
+  return String(nom).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/* Le serveur a redémarré et le salon a disparu : on le reconstitue avec le dernier
+   état reçu par un téléphone. Renvoie null si cet état est inutilisable ou trop ancien. */
+function impSalonDepuis(code, etat) {
+  const idOk = id => typeof id === "string" && /^[0-9a-f]{16}$/.test(id);
+  const maj = Number(etat && etat.maj);
+  if (!/^[A-Z]{4}$/.test(code) || !Array.isArray(etat && etat.players)) return null;
+  if (!(maj > Date.now() - 8 * 3600 * 1000)) return null;      // même durée de vie que le ménage
+  const players = new Map();
+  etat.players.slice(0, 40).forEach(p => {
+    if (p && idOk(p.id) && String(p.name || "").trim()) players.set(p.id, { id: p.id, name: String(p.name).trim().slice(0, 20) });
+  });
+  if (!players.has(etat.hostId)) return null;
+  const session = {
+    code, phase: ["clue", "result"].includes(etat.phase) ? etat.phase : "lobby", hostId: etat.hostId, players,
+    numUndercover: Math.floor(Number(etat.numUndercover)) || 0, numZgeg: Math.floor(Number(etat.numZgeg)) || 0,
+    category: Object.keys(CATEGORIES).includes(etat.category) ? etat.category : "divers", customA: "", customB: "",
+    charA: "", charB: "", roles: {},
+    order: (Array.isArray(etat.order) ? etat.order : []).map(o => o && o.id).filter(idOk).slice(0, 40),
+    clueRound: etat.clueRound === 2 ? 2 : 1, usedPairs: {}, donne: String(etat.donne || "").slice(0, 32),
+    createdAt: Date.now(), maj: Math.min(maj, Date.now()), restaure: true
+  };
+  impClampRoles(session);
+  if (session.phase === "result") {
+    session.charA = String(etat.charA || "").slice(0, 80);
+    session.charB = String(etat.charB || "").slice(0, 80);
+    session.order.forEach(id => {
+      const r = (etat.roles || {})[id];
+      if (["A", "B", "blank"].includes(r)) session.roles[id] = r;
+    });
+  }
+  return session;
+}
+
+/* Après un redémarrage, chaque téléphone est seul à connaître sa carte : il la rend au salon. */
+function impRendreCarte(session, playerId, carte) {
+  if (!session.restaure || !carte || !session.donne || carte.donne !== session.donne) return;
+  if (session.roles[playerId] || !session.order.includes(playerId)) return;
+  if (!["A", "B", "blank"].includes(carte.role)) return;
+  session.roles[playerId] = carte.role;
+  const perso = String(carte.perso || "").slice(0, 80);
+  if (carte.role === "A" && !session.charA) session.charA = perso;
+  if (carte.role === "B" && !session.charB) session.charB = perso;
+}
+
 /* routes /imposteur/api/... ; `sub` = segments apres "imposteur" */
 async function impApi(req, res, url, sub){
   // SSE : GET /imposteur/api/session/:code/stream?playerId=...
@@ -720,7 +771,8 @@ async function impApi(req, res, url, sub){
     res.write(`data: ${JSON.stringify(impPayloadFor(session, playerId))}\n\n`);
     const conn = { res, playerId };
     impClients.get(code).add(conn);
-    const keepAlive = setInterval(() => { try { res.write(":ping\n\n"); } catch (e) {} }, 25000);
+    const keepAlive = setInterval(() => { if (!res.writableEnded) res.write(":ping\n\n"); }, 25000);
+    res.on("error", () => {});
     req.on("close", () => { clearInterval(keepAlive); impClients.get(code) && impClients.get(code).delete(conn); });
     return;
   }
@@ -738,10 +790,41 @@ async function impApi(req, res, url, sub){
     const session = impSessions.get(code);
     const action = sub[3];
 
+    /* un téléphone revient : { playerId, etat, carte } */
+    if (req.method === "POST" && action === "reprendre") {
+      const b = await lireCorps(req);
+      let s = impSessions.get(code);
+      /* salon perdu, ou reconstitué à partir d'un téléphone moins à jour que celui-ci */
+      if (!s || (s.restaure && b.etat && Number(b.etat.maj) > s.maj)) {
+        const neuf = impSalonDepuis(code, b.etat);
+        if (neuf && neuf.players.has(b.playerId)) {
+          if (s && s.donne === neuf.donne) {
+            neuf.roles = Object.assign({}, s.roles, neuf.roles);
+            neuf.charA = neuf.charA || s.charA; neuf.charB = neuf.charB || s.charB;
+          }
+          s = neuf;
+          impSessions.set(code, s);
+          if (!impClients.has(code)) impClients.set(code, new Set());
+        }
+      }
+      if (!s) return impSend(res, 404, { error: "Ce salon n'existe plus." });
+      if (!s.players.has(b.playerId)) return impSend(res, 410, { error: "Vous n'êtes plus dans ce salon." });
+      impRendreCarte(s, b.playerId, b.carte);
+      impBroadcast(code);
+      return impSend(res, 200, { ok: true });
+    }
+
     if (req.method === "POST" && action === "join") {
       if (!session) return impSend(res, 404, { error: "Salon introuvable" });
       const b = await lireCorps(req);
       if (!b.name || !String(b.name).trim()) return impSend(res, 400, { error: "Nom requis" });
+      /* prénom déjà présent : reprendre sa place plutôt que créer un doublon */
+      const cle = impNomCle(String(b.name).trim().slice(0, 20));
+      const deja = [...session.players.values()].find(p => impNomCle(p.name) === cle);
+      if (deja) {
+        if (b.reprendre === true) return impSend(res, 200, { playerId: deja.id, name: deja.name });
+        return impSend(res, 409, { error: "Ce prénom est déjà dans le salon.", dejaPris: deja.name });
+      }
       const pid = impId();
       session.players.set(pid, { id: pid, name: String(b.name).trim().slice(0, 20) });
       session.maj = Date.now();
@@ -770,6 +853,9 @@ async function impApi(req, res, url, sub){
       if (body.playerId !== session.hostId) return impSend(res, 403, { error: "Reserve a l'hote" });
       session.players.delete(body.targetId);
       session.maj = Date.now();
+      /* sortir la connexion de la liste avant de la fermer : écrire après end() arrêterait le serveur */
+      const conns = impClients.get(code);
+      [...conns].filter(c => c.playerId === body.targetId).forEach(c => { conns.delete(c); c.res.end(); });
       impBroadcast(code);
       return impSend(res, 200, { ok: true });
     }
@@ -797,7 +883,7 @@ async function impApi(req, res, url, sub){
         else roles[id] = "A";
       });
       session.charA = charA; session.charB = charB; session.roles = roles; session.order = order;
-      session.clueRound = 1; session.phase = "clue";
+      session.clueRound = 1; session.phase = "clue"; session.donne = impId();
       session.maj = Date.now();
       impBroadcast(code);
       return impSend(res, 200, { ok: true });
