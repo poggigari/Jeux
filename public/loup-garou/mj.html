@@ -458,6 +458,7 @@ function vLobby(){
   return h+'</div>';
 }
 function vSetup(){
+  syncPlaces();                       /* avant le décompte, sinon le dernier arrivé n'est pas compté */
   S.config.nb = PLACES.length;
   var c = S.config, t = totalCartes(), ok = (t===c.nb && c.nb>0);
   return '<div class="cols fade"><div>'+
@@ -1213,6 +1214,7 @@ document.addEventListener("click", function(e){
   case "vire": {
     var sg = PLACES.find(function(x){return x.id===v;});
     PLACES = PLACES.filter(function(x){return x.id!==v;});
+    NET.joueurs = NET.joueurs.filter(function(x){return x.id!==v;});
     if(sg && sg.enligne) api("/api/retirer", {code:NET.code, mjToken:NET.mjToken, id:v});
     break;
   }

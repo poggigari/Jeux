@@ -85,7 +85,7 @@ async function lgApi(req, res, url){
     /* un code + un jeton fournis = le meneur restaure une session perdue (redémarrage serveur) */
     const reprise = b.code && b.mjToken && !parties.has(String(b.code).toUpperCase());
     const c = reprise ? String(b.code).toUpperCase() : code4();
-    parties.set(c, {code:c, mjToken: reprise ? b.mjToken : jeton(), mjFlux:[], joueurs:[], pub:{}, prive:{},
+    parties.set(c, {code:c, mjToken: reprise ? b.mjToken : jeton(), mjFlux:[], joueurs:[], retires:new Set(), pub:{}, prive:{},
       demarree:false, maj:Date.now(), action:null});
     return json(res, {ok:true, code:c, mjToken: parties.get(c).mjToken, restauree: !!reprise});
   }
@@ -112,6 +112,7 @@ async function lgApi(req, res, url){
 
   if(route === "/api/reprendre-joueur"){
     if(!p) return json(res, {ok:false, erreur:"session introuvable"}, 404);
+    if(p.retires.has(String(b.token))) return json(res, {ok:false, retire:true, erreur:"retiré par le meneur"}, 403);
     let j = p.joueurs.find(function(x){ return x.token === b.token; });
     if(!j && b.id && b.nom && !p.joueurs.some(function(x){ return x.id === b.id; })){
       j = {id:String(b.id), nom:String(b.nom).slice(0,24), token:String(b.token), flux:[]};
@@ -145,7 +146,12 @@ async function lgApi(req, res, url){
   if(route === "/api/retirer"){
     if(!p || !estMJ) return json(res, {ok:false}, 403);
     const i = p.joueurs.findIndex(function(x){ return x.id === b.id; });
-    if(i >= 0){ p.joueurs[i].flux.forEach(function(r){ try{ r.end(); }catch(e){} }); p.joueurs.splice(i,1); }
+    if(i >= 0){
+      const j = p.joueurs[i];
+      p.retires.add(j.token);                  /* son téléphone ne doit pas le réinscrire tout seul */
+      p.joueurs.splice(i,1);
+      j.flux.forEach(function(r){ ecrire(r, {type:"retire"}); try{ r.end(); }catch(e){} });
+    }
     diffuser(p);
     return json(res, {ok:true});
   }
@@ -171,7 +177,7 @@ function lgFlux(req, res, url){
     ecrire(res, vueMJ(p));
   } else {
     cible = p.joueurs.find(function(x){ return x.token === token; });
-    if(!cible){ ecrire(res, {type:"inconnu"}); res.end(); return; }
+    if(!cible){ ecrire(res, {type: p.retires.has(token) ? "retire" : "inconnu"}); res.end(); return; }
     cible.flux.push(res);
     ecrire(res, vueJoueur(p, cible));
     diffuser(p);                                   // signale au meneur qu'il est connecté
