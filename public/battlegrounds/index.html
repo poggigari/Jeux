@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Assistant Champs de bataille — Hearthstone</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@700;900&display=swap">
+<style>
+:root{--bois:#6d3f1f;--bois2:#8c5630;--bois3:#4a2912;--feutre:#2f7355;--feutre2:#3d8a68;--papier:#fdf5e2;--papier2:#f3e5c4;
+  --encre:#2a1a0c;--encre2:#6a5238;--or:#f0b93a;--or2:#8a5a08;--att:#b4570a;--vie:#b3201f;--chrono:#5a3fa8;--sort:#1d6a8f;--ok:#1f7a4a;
+  --titre:"Cinzel",Georgia,serif;--corps:"Alegreya Sans",-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:500 17px/1.42 var(--corps);color:var(--encre);min-height:100vh;
+  background:repeating-linear-gradient(90deg,rgba(0,0,0,.16) 0 2px,transparent 2px 118px),
+  repeating-linear-gradient(90deg,rgba(255,220,160,.05) 0 7px,transparent 7px 19px),linear-gradient(#8c5630,#6d3f1f)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.page{max-width:1240px;margin:0 auto;padding:16px 14px 50px}
+header{text-align:center;color:#fff3d6;padding:6px 0 14px}
+header h1{font:900 clamp(26px,5.6vw,46px)/1.08 var(--titre);margin:0;text-shadow:0 3px 0 rgba(0,0,0,.35);text-wrap:balance}
+header p{margin:7px 0 0;font-size:16px;color:#ffe6b8}
+.retour{color:#ffe6b8;font-size:15px}
+.maj{margin-top:10px;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
+#etat{color:#fff3d6;font-size:15px}
+.btn{background:var(--or);border:0;border-radius:9px;padding:10px 18px;font-weight:800;color:#33200a;box-shadow:0 3px 0 #9a6c10}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 #9a6c10}
+.btn.clair{background:var(--papier);box-shadow:0 3px 0 #b69a66}
+.table{border:12px solid var(--bois3);border-radius:26px;padding:16px;
+  background:radial-gradient(ellipse at 50% 0,var(--feutre2),var(--feutre) 75%);
+  box-shadow:0 0 0 3px var(--bois2),0 18px 40px rgba(0,0,0,.45),inset 0 0 34px rgba(0,0,0,.35)}
+nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:16px}
+nav button{border:0;border-radius:10px;padding:11px 18px;font-weight:800;background:rgba(0,0,0,.28);color:#fff3d6}
+nav button[aria-selected=true]{background:var(--papier);color:var(--encre)}
+.bloc{background:var(--papier);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.bloc h2{font:700 21px/1.2 var(--titre);margin:0 0 4px}
+.bloc h3{font:800 17px/1.2 var(--corps);margin:16px 0 7px}
+.bloc p{margin:4px 0 8px}
+.aide{color:var(--encre2);font-size:15.5px}
+.puces{display:flex;flex-wrap:wrap;gap:7px}
+.puce{border:2px solid #cdb27c;background:#fffaf0;border-radius:999px;padding:7px 14px;font-weight:700;min-height:42px}
+.puce[aria-pressed=true]{background:var(--feutre);border-color:var(--feutre);color:#fff}
+.reglages{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.champ,select.champ{width:100%;border:2px solid #cdb27c;border-radius:10px;background:#fff;padding:10px 12px;min-height:46px;font-size:17px}
+label,.lib{display:block;font-weight:800;margin-bottom:6px}
+.sugg{display:grid;gap:4px;margin-top:6px}
+.sugg button{display:flex;gap:9px;align-items:center;text-align:left;border:0;background:var(--papier2);border-radius:8px;padding:8px 10px;font-weight:700}
+.mes{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.jeton{border:0;background:var(--encre);color:#fff3d6;border-radius:8px;padding:8px 11px;font-weight:700}
+.compo{border:2px solid #dcc595;border-radius:14px;background:#fffaf0;margin-top:12px;overflow:hidden}
+.compo summary{list-style:none;cursor:pointer;padding:13px 14px;display:grid;grid-template-columns:46px 1fr auto;gap:12px;align-items:center}
+.compo summary::-webkit-details-marker{display:none}
+.palier{width:46px;height:46px;border-radius:10px;display:grid;place-items:center;font:900 24px/1 var(--titre);color:#fff}
+.pS{background:#a8321e}.pA{background:#b26508}.pB{background:#2f7355}.pC{background:#56677a}
+.compo b.nom{font-size:18.5px;line-height:1.2;display:block}
+.compo small{color:var(--encre2);font-size:15px}
+.avoir{text-align:right;font-weight:800;color:var(--ok);font-size:15.5px;white-space:nowrap}
+.compo .corps{padding:2px 14px 16px;border-top:1px solid #ead9b2}
+.conseils{display:grid;gap:4px 18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-top:10px}
+.conseils p{margin:0 0 8px}.conseils b{display:block}
+.grille{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,318px),1fr))}
+.carte{display:grid;grid-template-columns:78px 1fr;gap:11px;background:#fff;border-radius:12px;padding:9px;border:2px solid #e2cd9d;position:relative}
+.carte.g-c{border-color:#b9a8ea;background:#faf8ff}.carte.g-s{border-color:#a5cfe0;background:#f7fcff}
+.carte.ai{border-color:var(--ok);box-shadow:0 0 0 2px var(--ok)}
+.vign{width:78px;height:78px;border-radius:10px;border:0;padding:0;overflow:hidden;background:linear-gradient(135deg,#c9a25d,#7d5426);position:relative;display:block}
+.vign img{width:100%;height:100%;object-fit:cover;display:block}
+.vign i{position:absolute;left:0;top:0;background:var(--encre);color:var(--or);font:800 15px/1 var(--corps);padding:5px 7px;border-radius:0 0 9px 0}
+.carte h4{margin:0;font-size:17.5px;line-height:1.15;font-weight:800;padding-right:2px}
+.sous{font-size:14.5px;color:var(--encre2);display:block;margin:2px 0 3px}
+.carte p{margin:0;font-size:16.5px;line-height:1.32}
+.stats{display:flex;gap:6px;margin-top:6px;justify-content:center;font-weight:800;font-size:17px;font-variant-numeric:tabular-nums}
+.stats .a{color:var(--att)}.stats .v{color:var(--vie)}.stats .o{color:var(--or2)}.stats .ch{color:var(--chrono)}
+.jai{border:2px solid #cdb27c;background:#fffaf0;border-radius:8px;padding:5px 11px;font-weight:800;font-size:15px;margin-top:7px;min-height:36px}
+.carte.ai .jai{background:var(--ok);border-color:var(--ok);color:#fff}
+.niv{font:700 18px/1 var(--titre);margin:18px 0 9px;display:flex;align-items:center;gap:10px}
+.niv::after{content:"";flex:1;height:2px;background:#dcc595}
+.prendre{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,318px),1fr));margin-top:10px}
+.pour{display:block;color:var(--ok);font-weight:700;font-size:15px;margin-top:4px}
+.avert{border-left:5px solid var(--or);background:var(--papier2);border-radius:6px;padding:9px 12px;margin:10px 0}
+textarea.champ{min-height:92px;resize:vertical}
+dialog{border:0;border-radius:16px;background:var(--papier);padding:16px;max-width:min(94vw,430px);text-align:center;color:var(--encre)}
+dialog::backdrop{background:rgba(20,10,0,.7)}
+dialog img{max-width:100%;max-height:66vh}
+dialog p{text-align:left}
+footer{color:#ffe6b8;font-size:15px;text-align:center;margin-top:18px}
+footer a{color:#fff3d6}
+@media(max-width:560px){.table{border-width:7px;border-radius:18px;padding:9px}.bloc{padding:13px}.page{padding:12px 7px 40px}
+  .compo summary{grid-template-columns:42px 1fr}.avoir{grid-column:2;text-align:left}.palier{width:42px;height:42px}nav button{padding:11px 13px}}
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+  <h1>Assistant Champs de bataille</h1>
+  <p id="soustitre"></p>
+  <div class="maj"><button class="btn" id="maj">Mettre à jour</button><span id="etat" role="status"></span></div>
+</header>
+<main class="table">
+  <nav role="tablist" id="onglets">
+    <button role="tab" data-o="partie">Ma partie</button>
+    <button role="tab" data-o="types">Fiche par type</button>
+    <button role="tab" data-o="cartes">Toutes les cartes</button>
+  </nav>
+  <div id="vue"></div>
+</main>
+<footer id="pied"></footer>
+</div>
+<dialog id="zoom"></dialog>
+<script>
+"use strict";
+(function(){
+var ART="https://art.hearthstonejson.com/v1/";
+var CLE="bg-assistant-";
+var $=function(s,p){return (p||document).querySelector(s)};
+function lire(k,d){try{var v=localStorage.getItem(CLE+k);return v?JSON.parse(v):d}catch(e){return d}}
+function ecrire(k,v){try{localStorage.setItem(CLE+k,JSON.stringify(v));return true}catch(e){return false}}
+function h(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return "&#"+c.charCodeAt(0)+";"})}
+/* texte de carte : seules les balises <b> sont reconnues */
+function riche(s){return h(s).replace(/&#60;b&#62;/g,"<b>").replace(/&#60;\/b&#62;/g,"</b>")}
+function sans(s){return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[’]/g,"'").replace(/œ/g,"oe")}
+function nb(x,d){return Number(x).toFixed(d).replace(".",",")}
+function jour(s){var p=String(s||"").split("-");return p.length===3?p[2]+"/"+p[1]+"/"+p[0]:"date inconnue"}
+var ORDRE=["Aberration","Bête","Démon","Dragon","Élémentaire","Huran","Méca","Mort-vivant","Murloc","Naga","Pirate"];
+var PLURIEL={"Aberration":"Aberrations","Bête":"Bêtes","Démon":"Démons","Dragon":"Dragons","Élémentaire":"Élémentaires","Huran":"Hurans","Méca":"Mécas","Mort-vivant":"Morts-vivants","Murloc":"Murlocs","Naga":"Nagas","Pirate":"Pirates"};
+var D=null,K=null,PAR={},HEROS={},TYPES=[];
+var P=lire("partie",{types:[],heros:"",niveau:1,ai:[],duo:false});
+var V=lire("vue",{onglet:"partie",type:"",niv:[],genre:"",q:""});
+V.q="";
+
+function installer(d){
+  D=d.cartes;K=d.compos;PAR={};HEROS={};
+  D.cartes.forEach(function(c){PAR[c.id]=c});
+  D.heros.forEach(function(x){HEROS[x.id]=x});
+  /* un type est « en jeu » s'il a assez de serviteurs dans la taverne */
+  var n={};D.cartes.forEach(function(c){if(c.g==="m")(c.t||[]).forEach(function(t){n[t]=(n[t]||0)+1})});
+  TYPES=ORDRE.filter(function(t){return (n[t]||0)>=8});
+  P.types=P.types.filter(function(t){return TYPES.indexOf(t)>=0});
+  P.ai=P.ai.filter(function(i){return PAR[i]});
+  if(!HEROS[P.heros])P.heros="";
+  if(TYPES.indexOf(V.type)<0)V.type=TYPES[0];
+  $("#soustitre").textContent=K.saison+" · cartes du "+jour(D.date)+" · compositions du "+jour(K.date);
+  $("#pied").innerHTML="Cartes : fichiers du jeu, via HearthSim. Images : HearthstoneJSON. Compositions résumées d’après "+
+    K.sources.map(function(s){return '<a href="'+h(s.u)+'" rel="noopener" target="_blank">'+h(s.n)+"</a>"}).join(" et ")+
+    ".<br>Hearthstone est une marque de Blizzard Entertainment. Page non officielle.";
+}
+function valide(d){return d&&d.cartes&&Array.isArray(d.cartes.cartes)&&d.cartes.cartes.length>200&&Array.isArray(d.cartes.heros)&&d.compos&&Array.isArray(d.compos.compos)}
+function charger(){
+  var o=function(u){return fetch(u,{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})};
+  return Promise.all([o("cartes.json"),o("compos.json")]).then(function(r){
+    var d={cartes:r[0],compos:r[1]};if(!valide(d))throw new Error("format");return d});
+}
+function sauver(){ecrire("partie",P);ecrire("vue",V)}
+
+/* ---------- cartes ---------- */
+function tuile(c,plus){
+  var ai=P.ai.indexOf(c.id)>=0, st="";
+  if(c.a!=null)st+='<span class="a" title="Attaque">⚔ '+c.a+'</span><span class="v" title="Points de vie">❤ '+c.v+"</span>";
+  var genre=c.g==="c"?(c.niv<=3?"Chronodistorsion mineure":"Chronodistorsion majeure"):c.g==="s"?"Sort de la taverne":"";
+  var ty=c.tous?"Tous les types":(c.t||[]).join(" / ")||(c.g==="m"?"Sans type":"");
+  var sous=[genre,ty,c.duo?"Duos uniquement":""].filter(Boolean).join(" · ");
+  if(c.cout!=null)st+=c.g==="c"?'<span class="ch" title="Coût en chronons">⧗ '+c.cout+"</span>":'<span class="o" title="Coût en or">● '+c.cout+"</span>";
+  return '<article class="carte g-'+c.g+(ai?" ai":"")+'"><div><button class="vign" data-zoom="'+c.id+'" aria-label="Agrandir '+h(c.n)+'">'+
+    '<img loading="lazy" alt="" src="'+ART+"256x/"+encodeURIComponent(c.id)+'.webp"><i>'+(c.g==="c"?"⧗":"N"+c.niv)+"</i></button>"+
+    '<div class="stats">'+st+"</div></div><div><h4>"+h(c.n)+'</h4><span class="sous">'+h(sous)+"</span><p>"+riche(c.x)+"</p>"+(plus||"")+
+    (c.g==="s"?"":'<button class="jai" data-ai="'+c.id+'" aria-pressed="'+ai+'">'+(ai?"✓ Possédée":"+ Je l’ai")+"</button>")+"</div></article>";
+}
+function grille(l){return '<div class="grille">'+l.map(function(c){return tuile(c)}).join("")+"</div>"}
+function parNiveau(l){
+  var g={};l.forEach(function(c){(g[c.niv]=g[c.niv]||[]).push(c)});
+  return Object.keys(g).sort().map(function(n){return '<div class="niv">Niveau '+n+"</div>"+grille(g[n])}).join("");
+}
+document.addEventListener("error",function(e){if(e.target.tagName==="IMG"){
+  if(e.target.dataset.secours){e.target.src=e.target.dataset.secours;delete e.target.dataset.secours}else e.target.remove()}},true);
+
+/* ---------- compositions ---------- */
+function compatible(k){return !P.types.length||k.types.every(function(t){return P.types.indexOf(t)>=0})}
+function present(l){return l.filter(function(i){return PAR[i]})}
+function score(k){
+  var a=function(l){return present(l).filter(function(i){return P.ai.indexOf(i)>=0}).length};
+  var her=k.heros.filter(function(x){return x.id===P.heros})[0];
+  return {coeur:a(k.coeur),pts:3*a(k.coeur)+2*a(k.chrono)+2*a(k.soutien)+a(k.recherche)+(her?1:0),heros:her};
+}
+function classees(l){
+  return l.map(function(k){return {k:k,s:score(k)}}).sort(function(a,b){return b.s.pts-a.s.pts||a.k.moyenne-b.k.moyenne});
+}
+function compo(o,ouvert){
+  var k=o.k,s=o.s,c=present(k.coeur),abs=k.coeur.length-c.length;
+  var sec=function(t,l){l=present(l);return l.length?"<h3>"+t+"</h3>"+grille(l.map(function(i){return PAR[i]})):""};
+  var her=k.heros.filter(function(x){return HEROS[x.id]}).map(function(x){return (x.id===P.heros?"<b style=\"display:inline\">":"<span>")+h(HEROS[x.id].n)+" ("+nb(x.m,2)+")"+(x.id===P.heros?"</b>":"</span>")}).join(", ");
+  return '<details class="compo" data-k="'+k.id+'"'+(ouvert?" open":"")+'><summary><span class="palier p'+k.palier+'">'+k.palier+'</span><span><b class="nom">'+h(k.nom)+
+    "</b><small>Place moyenne "+nb(k.moyenne,2)+" · top 4 : "+nb(k.top4,0)+" % · jouée "+nb(k.popularite,1)+" % · "+h(k.difficulte.toLowerCase())+
+    (s.heros?" · bon avec ce héros":"")+'</small></span><span class="avoir">'+s.coeur+" / "+c.length+" pièces clés</span></summary>"+
+    '<div class="corps">'+(abs?'<p class="avert">'+abs+" pièce(s) clé(s) de cette composition ne sont plus dans le jeu : résultats à prendre avec prudence.</p>":"")+
+    '<div class="conseils"><p><b>Principe</b>'+h(k.principe)+"</p><p><b>Quand s’engager</b>"+h(k.quand)+"</p><p><b>Début de partie</b>"+h(k.debut)+"</p><p><b>Attention</b>"+h(k.attention)+"</p>"+
+    (her?"<p><b>Héros aux meilleurs résultats (place moyenne)</b>"+her+"</p>":"")+"</div>"+
+    sec("Pièces clés",k.coeur)+sec("En soutien",k.soutien)+sec("Taverne chronodistordue",k.chrono)+sec("Pour trouver ou préparer les pièces",k.recherche)+"</div></details>";
+}
+
+/* ---------- vues ---------- */
+var ouvertes={};
+function vuePartie(){
+  var l=classees(K.compos.filter(compatible)), aDes=P.ai.length>0;
+  var conseil={};
+  l.slice(0,3).forEach(function(o,r){[["coeur",6],["soutien",3],["recherche",2]].forEach(function(g){present(o.k[g[0]]).forEach(function(i){
+    var c=PAR[i];if(P.ai.indexOf(i)>=0||c.niv>P.niveau||c.g==="c")return;
+    if(c.duo&&!P.duo)return;
+    var e=conseil[i]=conseil[i]||{c:c,p:0,pour:[]};e.p+=g[1]*(3-r);e.pour.push(o.k.nom)})})});
+  var pr=Object.keys(conseil).map(function(i){return conseil[i]}).sort(function(a,b){return b.p-a.p||b.c.niv-a.c.niv}).slice(0,9);
+  return '<section class="bloc"><h2>Situation</h2><div class="reglages">'+
+    '<div style="grid-column:1/-1"><span class="lib">Types présents dans la partie</span><div class="puces">'+TYPES.map(function(t){return '<button class="puce" data-type="'+t+'" aria-pressed="'+(P.types.indexOf(t)>=0)+'">'+PLURIEL[t]+"</button>"}).join("")+
+    '</div><p class="aide">'+(P.types.length?P.types.length+" type(s) choisi(s).":"Aucun choix : toutes les compositions sont proposées.")+"</p></div>"+
+    '<div><span class="lib">Niveau de la taverne</span><div class="puces">'+[1,2,3,4,5,6].map(function(n){return '<button class="puce" data-niveau="'+n+'" aria-pressed="'+(P.niveau===n)+'">'+n+"</button>"}).join("")+"</div></div>"+
+    '<div><span class="lib">Mode</span><div class="puces"><button class="puce" data-mode="solo" aria-pressed="'+!P.duo+'">Solo</button><button class="puce" data-mode="duo" aria-pressed="'+!!P.duo+'">Duos</button></div></div>'+
+    '<div><label for="heros">Héros</label><select class="champ" id="heros"><option value="">Non précisé</option>'+D.heros.map(function(x){return '<option value="'+x.id+'"'+(x.id===P.heros?" selected":"")+">"+h(x.n)+"</option>"}).join("")+"</select></div>"+
+    '<div style="grid-column:1/-1"><label for="ajout">Serviteurs possédés</label><input class="champ" id="ajout" autocomplete="off" placeholder="Taper un nom, en français ou en anglais"><div class="sugg" id="sugg"></div><div class="mes">'+
+    P.ai.map(function(i){return '<button class="jeton" data-ai="'+i+'" aria-label="Retirer '+h(PAR[i].n)+'">'+h(PAR[i].n)+" ✕</button>"}).join("")+"</div></div></div>"+
+    '<p style="margin-top:14px"><button class="btn clair" id="nouvelle">Nouvelle partie</button></p></section>'+
+    '<section class="bloc"><h2>À prendre maintenant</h2><p class="aide">Cartes de niveau '+P.niveau+" ou moins, utiles aux trois premières compositions ci-dessous.</p>"+
+    (pr.length?'<div class="prendre">'+pr.map(function(e){return tuile(e.c,'<span class="pour">Pour : '+h(e.pour.join(" ; "))+"</span>")}).join("")+"</div>":"<p>Aucune pièce de ces compositions à ce niveau. Jouer le plateau le plus fort et monter la taverne.</p>")+"</section>"+
+    '<section class="bloc"><h2>Compositions possibles</h2><p class="aide">'+(aDes?"Classées selon les cartes possédées, puis selon la place moyenne.":"Classées selon la place moyenne : plus elle est basse, meilleur est le résultat.")+"</p>"+
+    (l.length?l.map(function(o){return compo(o,ouvertes[o.k.id])}).join(""):"<p>Aucune composition connue avec ces types.</p>")+"</section>";
+}
+function vueTypes(){
+  var t=V.type, du=function(c){return (c.t||[]).indexOf(t)>=0};
+  var comps=classees(K.compos.filter(function(k){return k.types.indexOf(t)>=0}));
+  var niv=function(c){return !V.niv.length||V.niv.indexOf(c.niv)>=0};
+  var min=D.cartes.filter(function(c){return c.g==="m"&&du(c)}), chr=D.cartes.filter(function(c){return c.g==="c"&&du(c)});
+  var deja={};comps.forEach(function(o){o.k.coeur.concat(o.k.soutien,o.k.recherche).forEach(function(i){deja[i]=1})});
+  var utiles=D.cartes.filter(function(c){return c.g!=="c"&&!du(c)&&deja[c.id]});
+  var sorts=D.cartes.filter(function(c){return c.g==="s"&&du(c)&&!deja[c.id]});
+  var mv=min.filter(niv);
+  return '<section class="bloc"><div class="puces">'+TYPES.map(function(x){return '<button class="puce" data-fiche="'+x+'" aria-pressed="'+(x===t)+'">'+PLURIEL[x]+"</button>"}).join("")+"</div></section>"+
+    '<section class="bloc"><h2>'+PLURIEL[t]+" : compositions</h2>"+(comps.length?comps.map(function(o){return compo(o,ouvertes[o.k.id])}).join(""):"<p>Aucune composition relevée pour ce type.</p>")+"</section>"+
+    '<section class="bloc"><h2>Serviteurs</h2>'+filtreNiveau(min)+'<p class="aide">'+mv.length+" affiché(s) sur "+min.length+"</p>"+parNiveau(mv)+"</section>"+
+    '<section class="bloc"><h2>Autres cartes utiles à ce type</h2><p class="aide">Cartes d’un autre type ou sans type citées dans les compositions, et sorts liés au type.</p>'+grille(utiles.concat(sorts).filter(niv))+"</section>"+
+    '<section class="bloc"><h2>Taverne chronodistordue</h2><p class="aide">Visite mineure au tour 6, majeure au tour 9. Les chronons non dépensés sont perdus. Ces cartes remplacent les bibelots cette saison.</p>'+
+    "<h3>Mineure</h3>"+grille(chr.filter(function(c){return c.niv<=3}))+"<h3>Majeure</h3>"+grille(chr.filter(function(c){return c.niv>3}))+"</section>"+
+    '<section class="bloc"><h2>Notes personnelles</h2><label for="notes" class="aide">Enregistrées sur cet appareil, pour '+PLURIEL[t]+'</label><textarea class="champ" id="notes">'+h(lire("notes-"+t,""))+"</textarea></section>";
+}
+function filtreNiveau(l){
+  var n={};l.forEach(function(c){n[c.niv]=1});
+  return '<div class="puces" style="margin:8px 0">'+Object.keys(n).sort().map(function(x){return '<button class="puce" data-fniv="'+x+'" aria-pressed="'+(V.niv.indexOf(+x)>=0)+'">T'+x+"</button>"}).join("")+"</div>";
+}
+function trouver(q,l){var m=sans(q).split(/\s+/).filter(Boolean);return l.filter(function(c){
+  var s=c._s||(c._s=sans([c.n,c.en,c.x.replace(/<\/?b>/g,""),(c.t||[]).join(" ")].join(" ")));return m.every(function(x){return s.indexOf(x)>=0})})}
+function listeCartes(){
+  var l=trouver(V.q,D.cartes.filter(function(c){return (!V.genre||c.g===V.genre)&&(!V.niv.length||V.niv.indexOf(c.niv)>=0)}));
+  return '<p class="aide">'+l.length+" carte(s) sur "+D.cartes.length+"</p>"+(l.length?parNiveau(l):"<p>Aucune carte ne correspond.</p>");
+}
+function vueCartes(){
+  return '<section class="bloc"><label for="q">Rechercher un nom, un effet ou un type</label><input class="champ" id="q" value="'+h(V.q)+'" autocomplete="off">'+
+    '<div class="puces" style="margin-top:12px">'+[["","Tout"],["m","Serviteurs"],["s","Sorts de la taverne"],["c","Chronodistordues"]].map(function(g){return '<button class="puce" data-genre="'+g[0]+'" aria-pressed="'+(V.genre===g[0])+'">'+g[1]+"</button>"}).join("")+"</div>"+
+    filtreNiveau(D.cartes)+'<div id="liste">'+listeCartes()+"</div></section>";
+}
+function peindre(){
+  sauver();
+  document.querySelectorAll("#onglets button").forEach(function(b){b.setAttribute("aria-selected",b.dataset.o===V.onglet)});
+  $("#vue").innerHTML=V.onglet==="types"?vueTypes():V.onglet==="cartes"?vueCartes():vuePartie();
+}
+function basculer(l,x){var i=l.indexOf(x);if(i<0)l.push(x);else l.splice(i,1)}
+
+/* ---------- actions ---------- */
+document.addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;var d=b.dataset;
+  if(d.o){V.onglet=d.o;V.niv=[];peindre();return}
+  if(d.type){basculer(P.types,d.type);return peindre()}
+  if(d.niveau){P.niveau=+d.niveau;return peindre()}
+  if(d.mode){P.duo=d.mode==="duo";return peindre()}
+  if(d.fiche){V.type=d.fiche;V.niv=[];return peindre()}
+  if(d.fniv){basculer(V.niv,+d.fniv);return peindre()}
+  if("genre" in d){V.genre=d.genre;return peindre()}
+  if(d.ai){basculer(P.ai,d.ai);var deAjout=b.closest("#sugg");peindre();if(deAjout)$("#ajout").focus();return}
+  if(d.zoom){var c=PAR[d.zoom],z=$("#zoom");
+    z.innerHTML='<img alt="'+h(c.n)+'" src="'+ART+"bgs/latest/frFR/512x/"+encodeURIComponent(c.id)+'.png" data-secours="'+ART+"512x/"+encodeURIComponent(c.id)+'.webp"><p><b>'+h(c.n)+"</b> ("+h(c.en)+")<br>"+riche(c.x)+'</p><button class="btn" data-fermer="1">Fermer</button>';
+    z.showModal();return}
+  if(d.fermer)return $("#zoom").close();
+  if(b.id==="nouvelle"){P={types:[],heros:"",niveau:1,ai:[],duo:P.duo};ouvertes={};return peindre()}
+  if(b.id==="maj"){
+    b.disabled=true;$("#etat").textContent="Recherche en cours…";var avant=D.build+K.date;
+    charger().then(function(n){ecrire("donnees",n);installer(n);peindre();
+      $("#etat").textContent=avant===D.build+K.date?"Déjà à jour.":"Données mises à jour."})
+    .catch(function(){$("#etat").textContent=window.AUTONOME?"Mise à jour possible seulement depuis le site.":"Mise à jour impossible. Les données précédentes sont gardées."})
+    .then(function(){b.disabled=false});
+  }
+});
+$("#zoom").addEventListener("click",function(e){if(e.target===this)this.close()});
+document.addEventListener("toggle",function(e){if(e.target.classList&&e.target.classList.contains("compo"))ouvertes[e.target.dataset.k]=e.target.open},true);
+document.addEventListener("change",function(e){if(e.target.id==="heros"){P.heros=e.target.value;peindre()}});
+document.addEventListener("input",function(e){
+  var t=e.target;
+  if(t.id==="notes")ecrire("notes-"+V.type,t.value);
+  if(t.id==="q"){V.q=t.value;$("#liste").innerHTML=listeCartes()}
+  if(t.id==="ajout"){
+    var q=sans(t.value.trim());
+    $("#sugg").innerHTML=q.length<2?"":D.cartes.filter(function(c){return c.g!=="s"&&P.ai.indexOf(c.id)<0&&sans(c.n+" "+c.en).indexOf(q)>=0}).slice(0,6)
+      .map(function(c){return '<button data-ai="'+c.id+'"><span>N'+c.niv+"</span><span>"+h(c.n)+"</span></button>"}).join("")||'<p class="aide">Aucun serviteur trouvé.</p>';
+  }
+});
+document.addEventListener("keydown",function(e){if(e.target.id==="ajout"&&e.key==="Enter"){var b=$("#sugg button");if(b)b.click()}});
+
+/* ---------- depart ---------- */
+var garde=lire("donnees",null);
+if(window.AUTONOME){installer(window.AUTONOME);peindre()}
+else if(valide(garde)){installer(garde);peindre()}
+else charger().then(function(d){ecrire("donnees",d);installer(d);peindre()})
+  .catch(function(){$("#vue").innerHTML='<section class="bloc"><p>Les données n’ont pas pu être chargées. Recharger la page.</p></section>'});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice">
+<defs><radialGradient id="f" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#4a9d77"/><stop offset="1" stop-color="#2a6a4e"/></radialGradient></defs>
+<rect width="600" height="260" fill="#6d3f1f"/><g stroke="#4a2912" stroke-width="3"><path d="M100 0v260M200 0v260M300 0v260M400 0v260M500 0v260"/></g>
+<ellipse cx="300" cy="150" rx="278" ry="124" fill="#4a2912"/><ellipse cx="300" cy="145" rx="260" ry="110" fill="url(#f)"/>
+<g stroke="#8a5a08" stroke-width="7"><ellipse cx="150" cy="145" rx="43" ry="56" fill="#d9764a"/><ellipse cx="250" cy="145" rx="43" ry="56" fill="#5a8fc0"/><ellipse cx="350" cy="145" rx="43" ry="56" fill="#8a6bc4"/><ellipse cx="450" cy="145" rx="43" ry="56" fill="#7fb35a"/></g>
+<g fill="#fdf5e2" opacity=".92"><path d="M133 160c0-30 34-30 34 0l-8-6-9 8-9-8z"/><circle cx="142" cy="137" r="5"/><circle cx="158" cy="137" r="5"/><path d="M230 162q20-50 40 0-20-14-40 0z"/><path d="M350 118l7 19h20l-16 12 6 20-17-12-17 12 6-20-16-12h20z"/><path d="M450 118c24 20 24 36 0 56-24-20-24-36 0-56z"/></g>
+<g font-family="Georgia,serif" font-weight="700" font-size="21" text-anchor="middle"><g fill="#f0b93a" stroke="#4a2912" stroke-width="3"><circle cx="118" cy="190" r="16"/><circle cx="218" cy="190" r="16"/><circle cx="318" cy="190" r="16"/><circle cx="418" cy="190" r="16"/></g><g fill="#b3201f" stroke="#4a2912" stroke-width="3"><circle cx="182" cy="190" r="16"/><circle cx="282" cy="190" r="16"/><circle cx="382" cy="190" r="16"/><circle cx="482" cy="190" r="16"/></g>
+<g fill="#2a1a0c"><text x="118" y="197">3</text><text x="218" y="197">5</text><text x="318" y="197">4</text><text x="418" y="197">6</text></g><g fill="#fff"><text x="182" y="197">2</text><text x="282" y="197">7</text><text x="382" y="197">8</text><text x="482" y="197">6</text></g></g>
+</svg>

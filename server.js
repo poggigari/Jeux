@@ -922,7 +922,7 @@ function statique(req, res, url){
   if(f.indexOf("..") >= 0){ res.writeHead(400); return res.end(); }
 
   /* un dossier sans barre finale : on redirige pour que les liens relatifs marchent */
-  if(f === "/loup-garou" || f === "/imposteur" || f === "/memory"){
+  if(f === "/loup-garou" || f === "/imposteur" || f === "/memory" || f === "/battlegrounds"){
     res.writeHead(302, {Location: f + "/"});
     return res.end();
   }
@@ -987,4 +987,5 @@ serveur.listen(PORT, function(){
   console.log("  Loup-Garou : /loup-garou/       (meneur : /loup-garou/mj.html)");
   console.log("  Imposteur  : /imposteur/");
   console.log("  Memory     : /memory/");
+  console.log("  Assistant Champs de bataille : /battlegrounds/");
 });

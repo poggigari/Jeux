@@ -1,0 +1,25 @@
+name: Cartes Champs de bataille
+
+# Verifie chaque jour si le jeu a publie de nouvelles cartes, et remplace
+# public/battlegrounds/cartes.json seulement quand la version a change.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cartes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I outils/battlegrounds/extraire.py
+      - name: Enregistrer si les cartes ont change
+        run: |
+          git diff --quiet -- public/battlegrounds/cartes.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Champs de bataille : nouvelles cartes du jeu" -- public/battlegrounds/cartes.json
+          git push
