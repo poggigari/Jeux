@@ -629,6 +629,7 @@ function impNewSession(hostName) {
     category: "divers", customA: "", customB: "",
     charA: "", charB: "", roles: {}, order: [],
     clueRound: 1, usedPairs: {}, donne: "",
+    partis: new Map(),      // id -> nom de ceux qui ont quitté en cours de partie
     createdAt: Date.now(), maj: Date.now()
   };
   impSessions.set(code, session);
@@ -669,6 +670,12 @@ function impShuffle(arr) {
 }
 
 /* ================= Vue adaptée par destinataire (confidentialité) ================= */
+function impOrdre(session) {
+  return session.order.map(id => session.players.has(id)
+    ? { id, name: session.players.get(id).name }
+    : { id, name: session.partis.get(id) || "?", parti: true });
+}
+
 function impPayloadFor(session, playerId) {
   const players = [...session.players.values()].map(p => ({ id: p.id, name: p.name }));
   const isHost = playerId === session.hostId;
@@ -680,12 +687,12 @@ function impPayloadFor(session, playerId) {
     maj: session.maj, donne: session.donne      // servent à reconstituer le salon après un redémarrage
   };
   if (session.phase === "clue") {
-    base.order = session.order.map(id => ({ id, name: session.players.get(id)?.name || "?" }));
+    base.order = impOrdre(session);
     const myRole = session.roles[playerId];
     base.myRole = myRole || null;
     base.myCharacter = myRole === "B" ? session.charB : myRole === "A" ? session.charA : null;
   } else if (session.phase === "result") {
-    base.order = session.order.map(id => ({ id, name: session.players.get(id)?.name || "?" }));
+    base.order = impOrdre(session);
     base.charA = session.charA; base.charB = session.charB;
     base.roles = session.roles;
   }
@@ -722,8 +729,12 @@ function impSalonDepuis(code, etat) {
     if (p && idOk(p.id) && String(p.name || "").trim()) players.set(p.id, { id: p.id, name: String(p.name).trim().slice(0, 20) });
   });
   if (!players.has(etat.hostId)) return null;
+  const partis = new Map();
+  (Array.isArray(etat.order) ? etat.order : []).slice(0, 40).forEach(o => {
+    if (o && idOk(o.id) && !players.has(o.id) && o.name) partis.set(o.id, String(o.name).slice(0, 20));
+  });
   const session = {
-    code, phase: ["clue", "result"].includes(etat.phase) ? etat.phase : "lobby", hostId: etat.hostId, players,
+    code, phase: ["clue", "result"].includes(etat.phase) ? etat.phase : "lobby", hostId: etat.hostId, players, partis,
     numUndercover: Math.floor(Number(etat.numUndercover)) || 0, numZgeg: Math.floor(Number(etat.numZgeg)) || 0,
     category: Object.keys(CATEGORIES).includes(etat.category) ? etat.category : "divers", customA: "", customB: "",
     charA: "", charB: "", roles: {},
@@ -860,6 +871,31 @@ async function impApi(req, res, url, sub){
       return impSend(res, 200, { ok: true });
     }
 
+    /* départ volontaire : { playerId } */
+    if (req.method === "POST" && action === "quitter") {
+      if (!session) return impSend(res, 404, { error: "Salon introuvable" });
+      const body = await lireCorps(req);
+      const parti = session.players.get(body.playerId);
+      if (!parti) return impSend(res, 200, { ok: true });
+      session.players.delete(parti.id);
+      if (session.order.includes(parti.id)) session.partis.set(parti.id, parti.name);
+      const conns = impClients.get(code);
+      [...conns].filter(c => c.playerId === parti.id).forEach(c => { conns.delete(c); c.res.end(); });
+      if (session.players.size === 0) {
+        impSessions.delete(code); impClients.delete(code);
+        return impSend(res, 200, { ok: true });
+      }
+      /* l'hôte s'en va : le rôle passe au plus ancien joueur connecté, à défaut au plus ancien */
+      if (session.hostId === parti.id) {
+        const ids = [...session.players.keys()];
+        session.hostId = ids.find(id => [...conns].some(c => c.playerId === id)) || ids[0];
+      }
+      impClampRoles(session);
+      session.maj = Date.now();
+      impBroadcast(code);
+      return impSend(res, 200, { ok: true });
+    }
+
     if (req.method === "POST" && action === "distribute") {
       if (!session) return impSend(res, 404, { error: "Salon introuvable" });
       const body = await lireCorps(req);
@@ -884,6 +920,7 @@ async function impApi(req, res, url, sub){
         else roles[id] = "A";
       });
       session.charA = charA; session.charB = charB; session.roles = roles; session.order = order;
+      session.partis = new Map();
       session.clueRound = 1; session.phase = "clue"; session.donne = impId();
       session.maj = Date.now();
       impBroadcast(code);

@@ -119,6 +119,8 @@
   .turn-box .label{ font:600 14px 'IBM Plex Sans',sans-serif; letter-spacing:0; text-transform:none; }
   .order-chip{ font:500 14px 'IBM Plex Sans',sans-serif; padding:6px 13px; background:#fbf7ec; color:var(--ink); }
   .toggle-row button{ font:500 14px 'IBM Plex Sans',sans-serif; letter-spacing:0; text-transform:none; flex:1 1 auto; min-height:44px; padding:8px 12px; }
+  .quitter{ margin-top:26px; padding-top:18px; border-top:1px dashed var(--paper-shadow); }
+  .quitter p{ font-size:14px; line-height:1.5; margin:0 0 4px; color:var(--ink-soft); }
   .hint{ font-size:13px; } .player-list li{ font-size:15px; }
 </style>
 </head>
@@ -145,6 +147,7 @@ let S = {
   error: null,
   pendingCode: "",
   dejaPris: null,    // prénom déjà présent dans le salon : proposer de reprendre la place
+  quitter: false,    // confirmation « quitter le salon » affichée
   etat: null,        // dernier état connu, gardé pour reconstituer le salon si le serveur redémarre
   carte: null        // sa propre carte : { donne, role, perso }
 };
@@ -294,7 +297,7 @@ function renderJoinForm(){
 let essai = null, attente = 2000, cacheDepuis = 0;
 
 function openStream(){
-  S.view="app"; S.data=null; render();
+  S.view="app"; S.data=null; S.quitter=false; render();
   connecter();
 }
 
@@ -354,6 +357,19 @@ function quitterSalon(existe, message){
   render();
 }
 
+/* Départ volontaire : le téléphone oublie le salon tout de suite, même sans réseau. */
+function partir(){
+  const chemin = `/imposteur/api/session/${S.code}/`, playerId = S.pid, etat = S.etat, carte = S.carte;
+  clearTimeout(essai);
+  if(location.hash) history.replaceState(null, '', location.pathname + location.search);
+  quitterSalon(false, null);
+  const prevenir = ()=> api(chemin+'quitter','POST',{playerId});
+  prevenir().catch(async e=>{
+    /* serveur redémarré : sans cela, les autres téléphones recréeraient le salon avec ce joueur dedans */
+    if(e.status===404 && etat){ await api(chemin+'reprendre','POST',{playerId, etat, carte}); await prevenir(); }
+  }).catch(()=>{});
+}
+
 /* Téléphone rouvert : l'ancien flux peut sembler ouvert alors qu'il est mort, on le remplace. */
 function reveil(){
   if(S.view!=="app" || document.hidden) return;
@@ -386,10 +402,23 @@ async function tryResume(){
 
 /* ================= Application ================= */
 function renderApp(){
-  if(!S.data){ folder.innerHTML = `<div class="loading-box">Connexion au salon…</div>`; return; }
   const d = S.data;
-  if(d.phase==="lobby"){ d.isHost ? renderHostLobby(d) : renderPlayerLobby(d); }
+  if(!d) folder.innerHTML = `<div class="loading-box">Connexion au salon…</div>`;
+  else if(d.phase==="lobby"){ d.isHost ? renderHostLobby(d) : renderPlayerLobby(d); }
   else { renderInGame(d); }
+  renderQuitter(d);
+}
+
+function renderQuitter(d){
+  const transfert = d && d.isHost && d.players.length>1;
+  folder.insertAdjacentHTML('beforeend', `<div class="quitter">${S.quitter ? `
+    <p>Quitter le salon ${S.code} ?${transfert ? " Un autre joueur deviendra l'hôte." : ""}</p>
+    <div class="btn-row"><button class="btn outline" id="quitterNon">Annuler</button><button class="btn dark" id="quitterOui">Quitter</button></div>` : `
+    <button class="btn outline" id="quitterBtn">Quitter le salon</button>`}</div>`);
+  const clic = (id, f)=>{ const b = document.getElementById(id); if(b) b.onclick = f; };
+  clic('quitterBtn', ()=>{ S.quitter=true; render(); });
+  clic('quitterNon', ()=>{ S.quitter=false; render(); });
+  clic('quitterOui', partir);
 }
 
 function renderHostLobby(d){
@@ -478,7 +507,7 @@ function renderInGame(d){
 
   if(d.phase==="clue"){
     const isRound2 = d.clueRound===2;
-    const chips = d.order.map(p=>`<span class="order-chip">${escapeHtml(p.name)}</span>`).join("");
+    const chips = d.order.map(p=>`<span class="order-chip">${escapeHtml(p.name)}${p.parti?' (a quitté)':''}</span>`).join("");
     folder.innerHTML = `
       <h2 class="title">Indices — Tour ${d.clueRound} / 2</h2>
       ${myCardHtml}
